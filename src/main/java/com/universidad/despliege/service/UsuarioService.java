@@ -16,14 +16,14 @@ public class UsuarioService {
         this.repo = repo; this.encoder = encoder;
     }
     @Transactional
-    public void registrar(Usuario usuario) {
+    public Usuario registrar(Usuario usuario) {
         if (repo.existsByEmail(usuario.getEmail()))
             throw new RuntimeException("El correo ya está registrado");
         // Hashear la contraseña antes de guardar
 
         usuario.setContrasenia(encoder.encode(usuario.getContrasenia()));
         usuario.setRol("ROLE_USER"); // rol por defecto
-        repo.save(usuario);
+        return repo.save(usuario);
     }
     public List<Usuario> listarTodos() { return repo.findAll(); }
 }

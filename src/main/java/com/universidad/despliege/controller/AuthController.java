@@ -3,45 +3,73 @@ package com.universidad.despliege.controller;
 import com.universidad.despliege.model.Usuario;
 import com.universidad.despliege.service.UsuarioService;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
-@Controller
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
 public class AuthController {
     private final UsuarioService service;
-    public AuthController(UsuarioService service) {
+    private final AuthenticationManager authenticationManager;
+
+    public AuthController(UsuarioService service, AuthenticationManager authenticationManager) {
         this.service = service;
+        this.authenticationManager = authenticationManager;
     }
-    @GetMapping("/login")
-    public String mostrarLogin() { return "auth/login"; }
-    @GetMapping("/registro")
-    public String mostrarRegistro(Model model) {
-        model.addAttribute("usuario", new Usuario());
-        return "auth/registro";
-    }
+
+    // Registro de usuario -> devuelve 201 Created con el usuario creado
     @PostMapping("/registro")
-    public String registrar(@Valid @ModelAttribute Usuario usuario,
-                            BindingResult result) {
-        if (result.hasErrors()) return "auth/registro";
+    public ResponseEntity<?> registrar(@Valid @RequestBody Usuario usuario) {
         try {
-            service.registrar(usuario);
-            return "redirect:/login?registrado";
+            Usuario creado = service.registrar(usuario);
+            URI location = URI.create("/api/auth/usuarios/" + creado.getId());
+            return ResponseEntity.created(location).body(creado);
         } catch (RuntimeException e) {
-            result.rejectValue("email", "error.email", e.getMessage());
-            return "auth/registro";
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
-    @GetMapping("/dashboard")
-    public String dashboard(Model model, Authentication auth) {
-        model.addAttribute("usuario", auth.getName());
-        model.addAttribute("roles", auth.getAuthorities());
-        return "auth/dashboard";
+
+    // Información del usuario autenticado
+    @GetMapping("/me")
+    public ResponseEntity<?> me(Authentication authentication) {
+        if (authentication == null) return ResponseEntity.status(401).build();
+        return ResponseEntity.ok(Map.of(
+                "username", authentication.getName(),
+                "roles", authentication.getAuthorities()
+        ));
     }
-    @GetMapping("/admin")
-    public String adminPanel(Model model) {
-        model.addAttribute("usuarios", service.listarTodos());
-        return "admin/panel";
+
+    // Listar usuarios (restringir por seguridad si hace falta)
+    @GetMapping("/usuarios")
+    public ResponseEntity<List<Usuario>> listarUsuarios() {
+        return ResponseEntity.ok(service.listarTodos());
+    }
+
+    // Login vía API: recibe { "email": "...", "contrasenia": "..." }
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody Map<String, String> credentials, HttpServletRequest request) {
+        try {
+            String email = credentials.get("email");
+            String contrasenia = credentials.get("contrasenia");
+            UsernamePasswordAuthenticationToken authReq = new UsernamePasswordAuthenticationToken(email, contrasenia);
+            Authentication auth = authenticationManager.authenticate(authReq);
+            // Guardar en el contexto de seguridad y en la sesión
+            SecurityContextHolder.getContext().setAuthentication(auth);
+            request.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, SecurityContextHolder.getContext());
+            return ResponseEntity.ok(Map.of("username", auth.getName(), "roles", auth.getAuthorities()));
+        } catch (AuthenticationException ex) {
+            return ResponseEntity.status(401).body(Map.of("error", "Credenciales inválidas"));
+        }
     }
 }

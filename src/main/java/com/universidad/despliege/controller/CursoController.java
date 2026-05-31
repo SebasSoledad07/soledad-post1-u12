@@ -1,55 +1,76 @@
 package com.universidad.despliege.controller;
+
 import com.universidad.despliege.model.Curso;
 import com.universidad.despliege.service.CursoService;
-import com.universidad.despliege.service.EstudianteService;
 import jakarta.validation.Valid;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-@Controller
-@RequestMapping("/cursos")
+
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/cursos")
 public class CursoController {
     private final CursoService cursoService;
-    private final EstudianteService estudianteService;
-    public CursoController(CursoService c, EstudianteService e) {
-        this.cursoService = c; this.estudianteService = e;
+
+    public CursoController(CursoService c) {
+        this.cursoService = c;
     }
+
     @GetMapping
-    public String listar(Model model) {
-        model.addAttribute("cursos", cursoService.listarTodos());
-        return "cursos/lista";
+    public ResponseEntity<List<Curso>> listar() {
+        return ResponseEntity.ok(cursoService.listarTodos());
     }
-    @GetMapping("/nuevo")
-    public String mostrarNuevo(Model model) {
-        model.addAttribute("curso", new Curso());
-        return "cursos/formulario";
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> obtener(@PathVariable Long id) {
+        try {
+            Curso curso = cursoService.buscarPorId(id);
+            return ResponseEntity.ok(curso);
+        } catch (RuntimeException ex) {
+            return ResponseEntity.notFound().build();
+        }
     }
-    @PostMapping("/guardar")
-    public String guardar(@Valid @ModelAttribute Curso curso,
-                          BindingResult result) {
-        if (result.hasErrors()) return "cursos/formulario";
-        cursoService.guardar(curso);
-        return "redirect:/cursos";
+
+    @PostMapping
+    public ResponseEntity<Curso> crear(@Valid @RequestBody Curso curso) {
+        Curso creado = cursoService.guardar(curso);
+        URI location = URI.create("/api/cursos/" + creado.getId());
+        return ResponseEntity.created(location).body(creado);
     }
-    @GetMapping("/{id}/inscribir")
-    public String mostrarInscripcion(@PathVariable Long id, Model model)
-    {
-        model.addAttribute("curso", cursoService.buscarPorId(id));
-        model.addAttribute("estudiantes",
-                estudianteService.listarTodos());
-        return "cursos/inscribir";
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> actualizar(@PathVariable Long id, @Valid @RequestBody Curso curso) {
+        try {
+            curso.setId(id);
+            Curso guardado = cursoService.guardar(curso);
+            return ResponseEntity.ok(guardado);
+        } catch (RuntimeException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
+
     @PostMapping("/{cursoId}/inscribir/{estudianteId}")
-    public String inscribir(@PathVariable Long cursoId,
-                            @PathVariable Long estudianteId) {
-        cursoService.inscribirEstudiante(cursoId, estudianteId);
-        return "redirect:/cursos";
+    public ResponseEntity<?> inscribir(@PathVariable Long cursoId,
+                                       @PathVariable Long estudianteId) {
+        try {
+            cursoService.inscribirEstudiante(cursoId, estudianteId);
+            return ResponseEntity.ok(Map.of("message", "Estudiante inscrito"));
+        } catch (RuntimeException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
+
     @PostMapping("/{cursoId}/desinscribir/{estudianteId}")
-    public String desinscribir(@PathVariable Long cursoId,
-                               @PathVariable Long estudianteId) {
-        cursoService.desinscribirEstudiante(cursoId, estudianteId);
-        return "redirect:/cursos";
+    public ResponseEntity<?> desinscribir(@PathVariable Long cursoId,
+                                          @PathVariable Long estudianteId) {
+        try {
+            cursoService.desinscribirEstudiante(cursoId, estudianteId);
+            return ResponseEntity.ok(Map.of("message", "Estudiante desinscrito"));
+        } catch (RuntimeException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
 }

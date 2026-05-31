@@ -3,54 +3,61 @@ package com.universidad.despliege.controller;
 import com.universidad.despliege.model.Estudiante;
 import com.universidad.despliege.service.EstudianteService;
 import jakarta.validation.Valid;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-@Controller
-@RequestMapping("/estudiantes")
+
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/estudiantes")
 public class EstudianteController {
     private final EstudianteService service;
+
     public EstudianteController(EstudianteService service) {
         this.service = service;
     }
+
     @GetMapping
-    public String listar(Model model) {
-        model.addAttribute("estudiantes", service.listarTodos());
-        return "estudiantes/lista";
+    public ResponseEntity<List<Estudiante>> listar() {
+        return ResponseEntity.ok(service.listarTodos());
     }
-    @GetMapping("/nuevo")
-    public String mostrarFormularioNuevo(Model model) {
-        model.addAttribute("estudiante", new Estudiante());
-        model.addAttribute("titulo", "Nuevo Estudiante");
-        return "estudiantes/formulario";
-    }
-    @PostMapping("/guardar")
-    public String guardar(@Valid @ModelAttribute Estudiante estudiante,
-                          BindingResult result, Model model) {
-        if (result.hasErrors()) {
-            model.addAttribute("titulo", estudiante.getId() == null
-                    ? "Nuevo Estudiante" : "Editar Estudiante");
-            return "estudiantes/formulario";
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> obtener(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(service.buscarPorId(id));
+        } catch (RuntimeException ex) {
+            return ResponseEntity.notFound().build();
         }
-        service.guardar(estudiante);
-        return "redirect:/estudiantes";
     }
-    @GetMapping("/editar/{id}")
-    public String mostrarFormularioEditar(@PathVariable Long id, Model
-            model) {
-        model.addAttribute("estudiante", service.buscarPorId(id));
-        model.addAttribute("titulo", "Editar Estudiante");
-        return "estudiantes/formulario";
+
+    @PostMapping
+    public ResponseEntity<Estudiante> crear(@Valid @RequestBody Estudiante estudiante) {
+        Estudiante creado = service.guardar(estudiante);
+        URI location = URI.create("/api/estudiantes/" + creado.getId());
+        return ResponseEntity.created(location).body(creado);
     }
-    @GetMapping("/eliminar/{id}")
-    public String confirmarEliminar(@PathVariable Long id, Model model) {
-        model.addAttribute("estudiante", service.buscarPorId(id));
-        return "estudiantes/confirmar-eliminar";
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> actualizar(@PathVariable Long id, @Valid @RequestBody Estudiante estudiante) {
+        try {
+            estudiante.setId(id);
+            Estudiante guardado = service.guardar(estudiante);
+            return ResponseEntity.ok(guardado);
+        } catch (RuntimeException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
-    @PostMapping("/eliminar/{id}")
-    public String eliminar(@PathVariable Long id) {
-        service.eliminar(id);
-        return "redirect:/estudiantes";
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> eliminar(@PathVariable Long id) {
+        try {
+            service.eliminar(id);
+            return ResponseEntity.noContent().build();
+        } catch (RuntimeException ex) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }
